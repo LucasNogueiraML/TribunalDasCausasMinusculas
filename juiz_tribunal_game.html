@@ -1,0 +1,955 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font-sans); }
+  #game { padding: 1.5rem 1rem; max-width: 680px; margin: 0 auto; }
+  #header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+  #title-block h2 { font-size: 18px; font-weight: 500; color: var(--color-text-primary); }
+  #title-block p { font-size: 13px; color: var(--color-text-secondary); margin-top: 2px; }
+  #score-box { background: var(--color-background-secondary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 8px 16px; text-align: right; }
+  #score-label { font-size: 11px; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
+  #score-val { font-size: 22px; font-weight: 500; color: var(--color-text-primary); }
+  #case-card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1.5rem; margin-bottom: 1.25rem; min-height: 160px; position: relative; }
+  #case-num { font-size: 11px; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.75rem; }
+  #reu-name { font-size: 20px; font-weight: 500; color: var(--color-text-primary); margin-bottom: 0.5rem; }
+  #crime-text { font-size: 15px; color: var(--color-text-secondary); line-height: 1.6; margin-bottom: 1rem; }
+  #dica { font-size: 13px; color: var(--color-text-secondary); border-top: 0.5px solid var(--color-border-tertiary); padding-top: 0.75rem; font-style: italic; }
+  #verdict-row { display: flex; gap: 12px; margin-bottom: 1.25rem; }
+  .vbtn { flex: 1; padding: 14px; font-size: 16px; font-weight: 500; border-radius: var(--border-radius-md); cursor: pointer; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-primary); transition: background 0.15s, transform 0.1s; }
+  .vbtn:hover { background: var(--color-background-secondary); }
+  .vbtn:active { transform: scale(0.98); }
+  #btn-absolvido { border-color: #1D9E75; color: #0F6E56; }
+  #btn-absolvido:hover { background: #E1F5EE; }
+  #btn-culpado { border-color: #D85A30; color: #993C1D; }
+  #btn-culpado:hover { background: #FAECE7; }
+  #feedback { border-radius: var(--border-radius-md); padding: 12px 16px; font-size: 14px; font-weight: 500; text-align: center; display: none; margin-bottom: 1rem; }
+  #feedback.acerto { background: #E1F5EE; color: #0F6E56; border: 0.5px solid #5DCAA5; }
+  #feedback.erro { background: #FAECE7; color: #993C1D; border: 0.5px solid #F0997B; }
+  #progress { font-size: 13px; color: var(--color-text-secondary); text-align: center; margin-bottom: 0.5rem; }
+  #next-btn { display: none; width: 100%; padding: 12px; font-size: 14px; font-weight: 500; border-radius: var(--border-radius-md); cursor: pointer; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-secondary); color: var(--color-text-primary); }
+  #next-btn:hover { background: var(--color-background-primary); }
+  #game-over { display: none; text-align: center; padding: 2rem 1rem; }
+  #game-over h3 { font-size: 20px; font-weight: 500; margin-bottom: 0.5rem; color: var(--color-text-primary); }
+  #game-over p { color: var(--color-text-secondary); font-size: 14px; margin-bottom: 1.5rem; }
+  #restart-btn { padding: 12px 28px; font-size: 14px; font-weight: 500; border-radius: var(--border-radius-md); cursor: pointer; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-secondary); color: var(--color-text-primary); }
+  #restart-btn:hover { background: var(--color-background-primary); }
+  .score-anim { animation: bump 0.4s ease; }
+  @keyframes bump { 0% { transform: scale(1); } 50% { transform: scale(1.25); } 100% { transform: scale(1); } }
+</style>
+
+<div id="game">
+  <div id="header">
+    <div id="title-block">
+      <h2>Tribunal do Absurdo</h2>
+      <p>Você é o juiz. Julgue com sabedoria... ou não.</p>
+    </div>
+    <div id="score-box">
+      <div id="score-label">Score</div>
+      <div id="score-val">0</div>
+    </div>
+  </div>
+
+  <div id="main-area">
+    <div id="progress">Caso 1 de 15</div>
+    <div id="case-card">
+      <div id="case-num">Caso #001</div>
+      <div id="reu-name"></div>
+      <div id="crime-text"></div>
+      <div id="dica"></div>
+    </div>
+    <div id="feedback"></div>
+    <div id="verdict-row">
+      <button class="vbtn" id="btn-absolvido" onclick="julgar('absolvido')">Absolvido</button>
+      <button class="vbtn" id="btn-culpado" onclick="julgar('culpado')">Culpado</button>
+    </div>
+    <button id="next-btn" onclick="proximoCaso()">Próximo caso</button>
+  </div>
+
+  <div id="game-over">
+    <h3 id="go-titulo"></h3>
+    <p id="go-score"></p>
+    <button id="restart-btn" onclick="iniciar()">Julgar de novo</button>
+  </div>
+</div>
+
+<script>
+const casos = [
+  {
+    reu: "Fulano da Silva",
+    crime: "Matou aula pra fazer cosplay de Batman na BGS. Foi flagrado pelo professor no telão da abertura do evento.",
+    dica: "Testemunhas confirmam que o morcego era feito de papelão.",
+    gabarito: "culpado",
+    motivo: "Ausência injustificada + constrangimento público do professor."
+  },
+  {
+    reu: "Ciclano Souza",
+    crime: "Postou spoiler do final de uma série às 8h de uma segunda-feira no grupo da família. Com figurinha comemorativa.",
+    dica: "O grupo tinha 47 membros. Todos viram.",
+    gabarito: "culpado",
+    motivo: "Crime contra a humanidade. Agravante: segunda-feira."
+  },
+  {
+    reu: "Beltrana Oliveira",
+    crime: "Acusada de roubar a coxinha da colega na geladeira do trabalho. Deixou bilhete dizendo 'foi o estagiário'.",
+    dica: "A empresa não tem estagiário desde 2019.",
+    gabarito: "culpado",
+    motivo: "Roubo + calúnia ao estagiário fantasma."
+  },
+  {
+    reu: "Zé das Couves",
+    crime: "Fez live de 4 horas jogando Minecraft de olhos fechados por uma aposta de R$20. Perdeu R$800 de internet extra.",
+    dica: "A live teve 3 espectadores, sendo 2 bots.",
+    gabarito: "absolvido",
+    motivo: "Dano foi apenas à própria carteira. Absolvido por burrice honesta."
+  },
+  {
+    reu: "Dona Maricota",
+    crime: "Regou as plantas do vizinho sem permissão por 3 anos enquanto ele viajava. O vizinho não tinha plantas antes.",
+    dica: "O jardim hoje é patrimônio do bairro.",
+    gabarito: "absolvido",
+    motivo: "Intenção nobre. Condenação impossível moralmente."
+  },
+  {
+    reu: "Robertinho Freelancer",
+    crime: "Cobrou R$5.000 pra refazer o site da padaria do tio. Entregou um Google Sites com fonte Comic Sans.",
+    dica: "Ele tinha portfólio de 12 sites, todos em Comic Sans.",
+    gabarito: "culpado",
+    motivo: "Estelionato tipográfico. Agravante: tio da família."
+  },
+  {
+    reu: "Marquinhos do Condomínio",
+    crime: "Instalou câmera na área da piscina com placa 'Para segurança' mas era pra gravar os filhotes de capivara que visitam.",
+    dica: "Ele tem 2TB de vídeo das capivaras. Tudo catalogado por data.",
+    gabarito: "absolvido",
+    motivo: "A intenção era capivaras. Câmera estava fora de área privada."
+  },
+  {
+    reu: "Analice de Freitas",
+    crime: "Terminou com o namorado por mensagem mas o namorado só leu 4 dias depois. Ela foi à festa no intervalo.",
+    dica: "Ele estava sem crédito e sem WiFi acampando.",
+    gabarito: "absolvido",
+    motivo: "Terminou antes da festa. Sem evidência de má-fé comprovada."
+  },
+  {
+    reu: "Gerson 'Rato de Arquivo' Lima",
+    crime: "Trabalhou 11 anos na prefeitura sem fazer nada. Sua função nunca foi definida no contrato.",
+    dica: "Ele aparecia todo dia, tomava café e ia embora às 17h em ponto.",
+    gabarito: "absolvido",
+    motivo: "Culpa da gestão pública. Gerson apenas sobreviveu no sistema."
+  },
+  {
+    reu: "DJ Trovão do Piseiro",
+    crime: "Colocou o som no volume máximo às 23h59 pra não tecnicamente violar o toque de silêncio da rua que começa à meia-noite.",
+    dica: "O toque de silêncio é às 00h00. Ele desligou às 00h00:01.",
+    gabarito: "culpado",
+    motivo: "Má-fé comprovada. Explorou brecha da lei com malícia sonora."
+  },
+  {
+    reu: "Professora Ivone",
+    crime: "Passou um trabalho no último dia de aula antes do carnaval com entrega pra segunda-feira seguinte.",
+    dica: "O trabalho tinha 15 páginas, ABNT, 3 fontes acadêmicas.",
+    gabarito: "culpado",
+    motivo: "Crime hediondo contra o feriado. Premeditado e sem remorso."
+  },
+  {
+    reu: "Carlos Eduardo do RH",
+    crime: "Mandou e-mail de 'podem ir embora mais cedo hoje' às 17h29, sendo o horário de saída 17h30.",
+    dica: "Todos já tinham saído às 17h28.",
+    gabarito: "absolvido",
+    motivo: "Tecnicamente cumpriu o dever. Ineficiente, não criminoso."
+  },
+  {
+    reu: "Leandro Pipoca",
+    crime: "Comeu pipoca com garfo no cinema durante sessão de terror. Fez barulho por 2h10.",
+    dica: "Era a pipoca da namorada. Com garfo dela.",
+    gabarito: "culpado",
+    motivo: "Perturbação do sossego + sequestro culinário da namorada."
+  },
+  {
+    reu: "Sebastiana do Pix",
+    crime: "Mandou Pix de R$0,01 pro ex com o comprovante escrito 'tô bem melhor sem vc obrigada'.",
+    dica: "O Pix foi aceito. O ex não contestou.",
+    gabarito: "absolvido",
+    motivo: "Gênio financeiro. Transformou mágoa em recibo. Inocente."
+  },
+  {
+    reu: "Tio Waldomiro",
+    crime: "Encaminhou 47 áudios de 1 minuto cada no grupo da família no dia de Natal com dicas de saúde do YouTube.",
+    dica: "Os vídeos originais foram deletados por desinformação.",
+    gabarito: "culpado",
+    motivo: "Perturbação do Natal + espalhamento de conteúdo deletado. Culpado."
+  },
+  {
+    reu: "Juninho do Bluetooth",
+    crime: "Conectou o bluetooth do ônibus lotado sem pedir permissão e colocou pisadinha no volume máximo às 7h da manhã.",
+    dica: "O motorista pediu pra desligar. Ele disse 'só mais uma'.",
+    gabarito: "culpado",
+    motivo: "Perturbação do sossego coletivo + desrespeito à autoridade do motorista."
+  },
+  {
+    reu: "Fernandinha da Selfie",
+    crime: "Parou o trânsito numa ponte histórica por 20 minutos pra tirar foto pra foto de perfil do LinkedIn.",
+    dica: "A foto ficou desfocada. Ela repetiu no dia seguinte.",
+    gabarito: "culpado",
+    motivo: "Obstrução de via pública + reincidência no dia seguinte."
+  },
+  {
+    reu: "Eustáquio Contador",
+    crime: "Declarou no imposto de renda o cachorro como dependente por 6 anos consecutivos usando CPF fictício.",
+    dica: "O cachorro se chama Deputado. Coincidência suspeita.",
+    gabarito: "culpado",
+    motivo: "Fraude fiscal agravada pelo nome politicamente sensível do animal."
+  },
+  {
+    reu: "Gracinha da Recepção",
+    crime: "Mandou mensagem de bom dia com corrente no grupo corporativo da empresa durante reunião do conselho.",
+    dica: "A corrente dizia que quem não repassasse perderia o emprego. Irônico.",
+    gabarito: "culpado",
+    motivo: "Perturbação de ambiente profissional + ameaça supersticiosa velada."
+  },
+  {
+    reu: "Vagner Motoqueiro",
+    crime: "Usou a faixa de pedestres como atalho de moto por 3 anos. Dizia que era 'tecnicamente uma faixa'.",
+    dica: "Ele foi multado 11 vezes. Recorreu de todas afirmando que pedestres também são veículos.",
+    gabarito: "culpado",
+    motivo: "Reincidência comprovada + argumento jurídico completamente inventado."
+  },
+  {
+    reu: "Dona Perpétua do Bloco",
+    crime: "Organizou bloco de carnaval mas só tocou axé dos anos 90 que ela gosta. Ignorou a comissão de som.",
+    dica: "O bloco se chamava 'Novo Ritmo'. Ela não vê ironia nisso.",
+    gabarito: "absolvido",
+    motivo: "Organizadora tem prerrogativa artística. Bloco, sua regra."
+  },
+  {
+    reu: "Kleiton do Suporte",
+    crime: "Desligou o servidor da empresa às 16h59 de sexta-feira pra 'manutenção urgente' que durou todo final de semana.",
+    dica: "A manutenção era: Kleiton queria sair mais cedo.",
+    gabarito: "culpado",
+    motivo: "Sabotagem corporativa disfarçada de manutenção. Premeditado."
+  },
+  {
+    reu: "Silvinha do RH",
+    crime: "Adicionou todo mundo no LinkedIn sem avisar e endossou habilidades aleatórias como 'Cheerleading' e 'Hipnotismo'.",
+    dica: "A empresa é uma firma de engenharia civil.",
+    gabarito: "culpado",
+    motivo: "Assédio profissional digital + sabotagem de currículo alheio."
+  },
+  {
+    reu: "Piratão da Paulista",
+    crime: "Vendeu pen drives com 'todos os filmes do Oscar' na calçada. Os filmes eram gravações de cinema com celular.",
+    dica: "Dá pra ouvir alguém comendo pipoca em todos os 47 filmes.",
+    gabarito: "culpado",
+    motivo: "Pirataria + propaganda enganosa + trilha sonora de mastigação."
+  },
+  {
+    reu: "Hélio do Condomínio",
+    crime: "Colocou câmera falsa no corredor e placa de 'área monitorada' pra intimidar o vizinho que não fecha a porta da garagem.",
+    dica: "A câmera é um cano de PVC pintado de preto.",
+    gabarito: "absolvido",
+    motivo: "Câmera falsa não é câmera. Engenho criativo sem crime real."
+  },
+  {
+    reu: "Mauricinho do Açaí",
+    crime: "Abriu açaíteria ao lado da açaíteria do melhor amigo e copiou tudo: nome, logo, cardápio e até o uniforme.",
+    dica: "A única diferença é que o dele tem wifi.",
+    gabarito: "culpado",
+    motivo: "Concorrência desleal + traição da amizade. Agravante: só o wifi diferencia."
+  },
+  {
+    reu: "Priscilinha Influencer",
+    crime: "Fez publi de suplemento afirmando que emagrece 7kg em 7 dias. Ela mesma não tomou nenhuma vez.",
+    dica: "O suplemento é farinha de trigo com corante.",
+    gabarito: "culpado",
+    motivo: "Propaganda enganosa + produto de eficácia... culinária."
+  },
+  {
+    reu: "Genivaldo do Palmeiras",
+    crime: "Faltou ao casamento do irmão porque o jogo era ao vivo naquele horário e 'combinei antes, quem marcou casamento em dia de jogo?'",
+    dica: "O casamento foi marcado 1 ano antes. O jogo foi confirmado 3 dias antes.",
+    gabarito: "absolvido",
+    motivo: "Argumento tem base temporal. O irmão que errou o planejamento."
+  },
+  {
+    reu: "Toninho do Churrasco",
+    crime: "Passou a frente de 12 pessoas na fila do buffet afirmando ser 'responsável pela churrasqueira' sem ser.",
+    dica: "O responsável real estava no banheiro. Toninho aproveitou a janela.",
+    gabarito: "culpado",
+    motivo: "Usurpação de função + fura-fila com identidade falsa."
+  },
+  {
+    reu: "Wanessa Garçonete",
+    crime: "Anotou o pedido errado de uma mesa de 8 pessoas e culpou o cozinheiro em voz alta na frente de todos.",
+    dica: "Havia câmera na cozinha. O cozinheiro fez exatamente o que estava no bilhete.",
+    gabarito: "culpado",
+    motivo: "Calúnia ao cozinheiro com evidência em câmera. Culpada."
+  },
+  {
+    reu: "Edmilson do Arquivo",
+    crime: "Guardou todos os documentos físicos da empresa em casa por 'segurança' e perdeu tudo numa enchente.",
+    dica: "Ele morava em área de risco. Ele sabia.",
+    gabarito: "culpado",
+    motivo: "Negligência + deslocamento indevido de bens corporativos."
+  },
+  {
+    reu: "Clotilde da Escola",
+    crime: "Deu nota máxima pra todos os alunos no simulado pra não ter retrabalho de correção e tirar folga.",
+    dica: "Uma aluna errou até o próprio nome no cabeçalho.",
+    gabarito: "culpado",
+    motivo: "Fraude educacional + improbidade pedagógica comprovada."
+  },
+  {
+    reu: "Xicrinho do TikTok",
+    crime: "Gravou vídeo dançando dentro do elevador corporativo por 40 minutos, deixando o prédio inteiro esperando.",
+    dica: "Eram 14 andares. O vídeo ficou com 12 curtidas.",
+    gabarito: "culpado",
+    motivo: "Sequestro de elevador + resultado artístico não justifica o prejuízo."
+  },
+  {
+    reu: "Neto Dentista",
+    crime: "Recomendou a mesma marca de escova de dente pra todos os pacientes por 10 anos porque ganhava comissão da fabricante.",
+    dica: "A escova tinha cerdas de aço. Literalmente.",
+    gabarito: "culpado",
+    motivo: "Conflito de interesse + indicação de produto potencialmente agressivo."
+  },
+  {
+    reu: "Shirley da Feirinha",
+    crime: "Vendeu 'queijo artesanal mineiro' que era queijo processado embrulhado em folha de bananeira.",
+    dica: "Ela é de Recife.",
+    gabarito: "culpado",
+    motivo: "Fraude de origem + falsificação de produto regional protegido."
+  },
+  {
+    reu: "Pedrão do Open Bar",
+    crime: "Bebeu por si e por mais 4 amigos que não foram à festa. Pediu reembolso da entrada dos ausentes.",
+    dica: "Conseguiu o reembolso de 2 deles.",
+    gabarito: "absolvido",
+    motivo: "Eficiência etílica duvidosa mas juridicamente não há crime. Absolvido."
+  },
+  {
+    reu: "Conceição da Portaria",
+    crime: "Anotou horários errados no livro de visitantes por comodidade por 3 anos. Todo mundo chegava '30 minutos antes'.",
+    dica: "Os registros não batem com as câmeras em nenhum dos 1.100 dias.",
+    gabarito: "culpado",
+    motivo: "Adulteração sistemática de documento oficial. Culpada."
+  },
+  {
+    reu: "Leozinho Freela",
+    crime: "Cobrou por 80 horas de trabalho num projeto que levou 12 horas porque 'contou o tempo de pensar no chuveiro'.",
+    dica: "O cliente pediu nota fiscal. A nota diz 'horas cognitivas aquáticas'.",
+    gabarito: "culpado",
+    motivo: "Cobrança fraudulenta + criatividade contábil não reconhecida juridicamente."
+  },
+  {
+    reu: "Valdirene do Pix Errado",
+    crime: "Recebeu Pix de R$3.000 errado e comprou televisão nova. Afirma que 'quem manda Pix errado perde'.",
+    dica: "A TV é 85 polegadas. Ela mora num kitnet.",
+    gabarito: "culpado",
+    motivo: "Apropriação indébita + teoria jurídica completamente inventada."
+  },
+  {
+    reu: "Breno do Estacionamento",
+    crime: "Ocupou duas vagas com um carro por 'comodidade da porta' por 8 meses seguidos no shopping.",
+    dica: "Ele tem carteirinha de idoso. Tem 34 anos.",
+    gabarito: "culpado",
+    motivo: "Uso indevido de vaga + falsidade documental de carteirinha."
+  },
+  {
+    reu: "Sônia do Excel",
+    crime: "Enviou planilha com fórmulas circulares pra diretoria afirmando que os dados 'fechavam perfeitamente'.",
+    dica: "Não fechavam. A planilha explodia ao abrir.",
+    gabarito: "culpado",
+    motivo: "Sabotagem de dados corporativos por incompetência declarada."
+  },
+  {
+    reu: "Reinaldo Nutricionista",
+    crime: "Passou a mesma dieta de 1.200 calorias pra todos os 200 pacientes independente de peso, altura ou objetivo.",
+    dica: "Um dos pacientes era atleta profissional de levantamento de peso.",
+    gabarito: "culpado",
+    motivo: "Negligência profissional sistêmica + risco à saúde de atleta."
+  },
+  {
+    reu: "Joelma da Academia",
+    crime: "Usou o colchonete de outra pessoa sem pedir, suou muito, devolveu sem limpar e foi embora.",
+    dica: "Havia 14 colchonetes livres ao lado.",
+    gabarito: "culpado",
+    motivo: "Invasão de propriedade + crime contra a higiene coletiva."
+  },
+  {
+    reu: "Cássio do Trampo Remoto",
+    crime: "Ficou de câmera ligada em reunião por 6 meses mas era foto sua impressa e colada na frente da webcam.",
+    dica: "Ele piscava na foto. Alguém percebeu. Ele disse que era 'lag'.",
+    gabarito: "culpado",
+    motivo: "Fraude de presença + argumento de lag implausível."
+  },
+  {
+    reu: "Dona Alzira do Bairro",
+    crime: "Roteou o cabo de internet do vizinho pelo próprio apartamento 'pra ajudar' e cobrava R$30/mês pelo serviço.",
+    dica: "Ela repassava R$0 pro vizinho dono do cabo.",
+    gabarito: "culpado",
+    motivo: "Exploração de serviço alheio + lucro indevido sobre estrutura do vizinho."
+  },
+  {
+    reu: "Paulinho Engenheiro",
+    crime: "Calculou a estrutura de uma varanda por aproximação mental e disse que 'no olho tá bom'.",
+    dica: "A varanda ainda está de pé. Mas balança.",
+    gabarito: "culpado",
+    motivo: "Negligência técnica. O fato de estar de pé não é jurisprudência."
+  },
+  {
+    reu: "Andressa da Selfie Histórica",
+    crime: "Encostou na escultura de 400 anos num museu pra tirar foto e lascou um pedaço do nariz da obra.",
+    dica: "Ela postou a foto com o pedaço no chão em destaque. 'Vintage aesthetic'.",
+    gabarito: "culpado",
+    motivo: "Dano ao patrimônio histórico + documentação do crime nas redes."
+  },
+  {
+    reu: "Fábio do DETRAN",
+    crime: "Perdeu a CNH numa pescaria e renovou ela mesmo dando entrada com foto do próprio reflexo na água.",
+    dica: "A foto estava aprovada até ele pedir revisão.",
+    gabarito: "culpado",
+    motivo: "Fraude documental + foto artisticamente imprópria para documento oficial."
+  },
+  {
+    reu: "Viviane da Firma",
+    crime: "Terceirizou todo o seu trabalho pra uma IA por 1 ano e assinou como autora. A IA errou tudo.",
+    dica: "Os relatórios continham dados de países que não existem.",
+    gabarito: "culpado",
+    motivo: "Fraude autoral + entrega de dados geográficos fictícios."
+  },
+  {
+    reu: "Horácio do Alarme",
+    crime: "Instalou alarme de carro tão sensível que dispara com passarinho pousando. Mora em área de muita árvore.",
+    dica: "O alarme disparou 340 vezes no último mês.",
+    gabarito: "culpado",
+    motivo: "Perturbação crônica do sossego. Reincidência ornitológica comprovada."
+  },
+  {
+    reu: "Rogerinho do Karaokê",
+    crime: "Cantou a mesma música 4 vezes seguidas no karaokê do bar e recusou ceder o microfone.",
+    dica: "A música era My Heart Will Go On. Integralmente. Quatro vezes.",
+    gabarito: "culpado",
+    motivo: "Sequestro de microfone + tortura auditiva por repetição cética."
+  },
+  {
+    reu: "Beatriz da Farmácia",
+    crime: "Recomendou vitamina C de R$80 pra todo sintoma apresentado por qualquer cliente durante 5 anos.",
+    dica: "Incluindo uma fratura no tornozelo.",
+    gabarito: "culpado",
+    motivo: "Exercício irregular de medicina + vitamina C não é tala."
+  },
+  {
+    reu: "Marcelo do Skate",
+    crime: "Usou a rampa de acessibilidade do banco como pista de skate todo sábado por 2 anos.",
+    dica: "Ele filmava tudo e chamava o banco de 'melhor park da cidade'.",
+    gabarito: "culpado",
+    motivo: "Uso indevido de estrutura de acessibilidade + conteúdo autopublicado como prova."
+  },
+  {
+    reu: "Núbia da Fatura",
+    crime: "Parcelou um tênis em 48x sem juros no cartão do marido enquanto ele dormia.",
+    dica: "O tênis era pra ela. O marido não tem pé do mesmo tamanho.",
+    gabarito: "culpado",
+    motivo: "Uso de cartão alheio sem consentimento + produto incompatível com o dono."
+  },
+  {
+    reu: "Cristóvão do Delivery",
+    crime: "Comeu a batata frita do pedido do cliente durante a entrega e colocou guardanapo no lugar.",
+    dica: "O cliente filmou a abertura da embalagem. O guardanapo ainda tinha ketchup.",
+    gabarito: "culpado",
+    motivo: "Furto de alimento + substituição por produto incomestível."
+  },
+  {
+    reu: "Lúcia do Ar Condicionado",
+    crime: "Desligou o ar condicionado do escritório em pleno verão porque 'ela sente frio'. Temperatura era 38°C lá fora.",
+    dica: "Ela veio de casaco.",
+    gabarito: "culpado",
+    motivo: "Imposição de desconforto coletivo por preferência individual extrema."
+  },
+  {
+    reu: "Evandro Cerimonialista",
+    crime: "Trocou as músicas do casamento por sua playlist pessoal de sertanejo universitário sem avisar os noivos.",
+    dica: "Os noivos queriam jazz. Ele acha jazz 'música de velório'.",
+    gabarito: "culpado",
+    motivo: "Descumprimento contratual + sabotagem artística do maior dia da vida alheia."
+  },
+  {
+    reu: "Flávio do Uber",
+    crime: "Deu 1 estrela pra todos os passageiros automaticamente 'pra manter a média deles realista'.",
+    dica: "Ele tem 5 estrelas de motorista. Considera justo.",
+    gabarito: "culpado",
+    motivo: "Sabotagem sistemática de avaliação alheia sem fundamento."
+  },
+  {
+    reu: "Magda do Grupo de Mães",
+    crime: "Criou grupo de mães da escola, adicionou 140 pessoas sem pedir e fixou mensagem com regras em negrito.",
+    dica: "A regra 1 era: 'sem áudios'. Ela mandou 8 áudios no mesmo dia.",
+    gabarito: "culpado",
+    motivo: "Hipocrisia normativa agravada por posição de administradora."
+  },
+  {
+    reu: "Guto do Aluguel",
+    crime: "Alugou apartamento, pintou todas as paredes de preto 'pra dar personalidade' e pintou de volta branco na saída.",
+    dica: "O branco ficou rosa. A tinta preta sangrou.",
+    gabarito: "culpado",
+    motivo: "Alteração não autorizada de imóvel + dano permanente disfarçado de restauração."
+  },
+  {
+    reu: "Patrícia do Potluck",
+    crime: "Foi ao jantar compartilhado levando só palito de dente. Comeu dos pratos de todo mundo.",
+    dica: "Ela chegou primeiro e saiu por último.",
+    gabarito: "culpado",
+    motivo: "Participação de má-fé em evento colaborativo. Parasitismo gastronômico."
+  },
+  {
+    reu: "Nelson do Sinal",
+    crime: "Parou o carro no cruzamento pra responder mensagem e só saiu quando o semáforo fechou de novo.",
+    dica: "Eram 23 carros atrás. O sinal tem 90 segundos de duração.",
+    gabarito: "culpado",
+    motivo: "Obstrução de trânsito + uso de celular ao volante. Dupla infração."
+  },
+  {
+    reu: "Irene da Biblioteca",
+    crime: "Devolveu livro emprestado da biblioteca com anotações a caneta em todas as páginas 'pra ajudar futuros leitores'.",
+    dica: "As anotações incluíam discordâncias com o autor e desenhos de unicórnios.",
+    gabarito: "culpado",
+    motivo: "Dano a bem público + vandalismo literário com criaturas mitológicas."
+  },
+  {
+    reu: "Welington do Cheiro",
+    crime: "Aqueceu peixe com alho no micro-ondas do escritório na hora do almoço. Na sala sem janela.",
+    dica: "O cheiro durou até sexta-feira. Aconteceu numa terça.",
+    gabarito: "culpado",
+    motivo: "Ataque biológico olfativo ao ambiente de trabalho. Premeditado."
+  },
+  {
+    reu: "Angélica Vendedora",
+    crime: "Cadastrou o CPF de clientes em promoção sem pedir autorização pra bater meta.",
+    dica: "Ela bateu a meta. O cliente recebeu 400 e-mails em uma semana.",
+    gabarito: "culpado",
+    motivo: "Uso indevido de dados pessoais + meta batida sobre cadáver do LGPD."
+  },
+  {
+    reu: "Rubão do Futebol",
+    crime: "Marcou pelada toda semana por 3 anos mas nunca foi. Apenas confirmava 'to indo' e sumia.",
+    dica: "Ele confirmou 156 vezes. Apareceu zero.",
+    gabarito: "culpado",
+    motivo: "Estelionato de presença esportiva. Índice de aparecimento: 0%."
+  },
+  {
+    reu: "Telma da Festa Junina",
+    crime: "Organizou quermesse beneficente e ficou com 40% do lucro pra 'custos de organização' não especificados.",
+    dica: "Os custos incluíam jantar dela e do marido no sábado.",
+    gabarito: "culpado",
+    motivo: "Desvio de verba beneficente + custo de jantar como despesa filantrópica."
+  },
+  {
+    reu: "Geovane do WhatsApp",
+    crime: "Mandou mensagem de texto de 3.400 palavras no WhatsApp do chefe. Sem parágrafo. Sem pontuação.",
+    dica: "Tratava de um único assunto: a qualidade do café da empresa.",
+    gabarito: "culpado",
+    motivo: "Agressão textual + proporcionalidade absurda de comunicação."
+  },
+  {
+    reu: "Cida do Salão",
+    crime: "Fez escova progressiva em cabelo da cliente sem avisar que o produto era pra alisar permanente.",
+    dica: "A cliente tinha cachos que ela cuidava há 5 anos.",
+    gabarito: "culpado",
+    motivo: "Procedimento sem consentimento informado + dano irreversível ao patrimônio capilar."
+  },
+  {
+    reu: "Zeca Financeiro",
+    crime: "Investiu o dinheiro de reserva de emergência da empresa em meme coin porque 'vi no twitter que ia subir'.",
+    dica: "A coin caiu 97% em 48 horas.",
+    gabarito: "culpado",
+    motivo: "Má gestão dolosa de recurso corporativo baseada em tweet anônimo."
+  },
+  {
+    reu: "Natália do Happy Hour",
+    crime: "Organizou happy hour da empresa, escolheu bar que só ela gostava e mandou a conta dividida igual pra todo mundo incluindo quem não foi.",
+    dica: "Ela bebeu R$280. A conta per capita foi R$80.",
+    gabarito: "culpado",
+    motivo: "Distribuição injusta de despesa + inclusão coercitiva de ausentes."
+  },
+  {
+    reu: "Almiro da Churrasqueira",
+    crime: "Declarou-se 'mestre do churrasco' e entregou frango cru por dentro com crosta de carvão por fora.",
+    dica: "Havia 3 veterinários na festa que se recusaram a comer.",
+    gabarito: "culpado",
+    motivo: "Risco à saúde pública + autointitulação de maestria sem base técnica."
+  },
+  {
+    reu: "Hortência do Pet Shop",
+    crime: "Deu banho no gato do cliente com shampoo de cachorro porque 'é a mesma coisa, é animal'.",
+    dica: "O gato ficou com urticária por 2 semanas.",
+    gabarito: "culpado",
+    motivo: "Negligência técnica + teoria veterinária de equivalência entre espécies."
+  },
+  {
+    reu: "Tadeu do Portão",
+    crime: "Instalou portão elétrico que abre pra fora na calçada, atingindo pedestres 3 vezes em 1 mês.",
+    dica: "A prefeitura notificou. Ele disse que eram os pedestres que andavam errado.",
+    gabarito: "culpado",
+    motivo: "Estrutura irregular + teoria da culpa do pedestre sem amparo legal."
+  },
+  {
+    reu: "Mirian do Café Corporativo",
+    crime: "Bebeu o último café do dia e não fez mais, deixando a máquina vazia por 4 horas.",
+    dica: "Havia reunião em 20 minutos. Ela sabia.",
+    gabarito: "culpado",
+    motivo: "Sabotagem pré-reunião. Agravante: premeditação cafeínica."
+  },
+  {
+    reu: "Leonardo do Trampolim",
+    crime: "Pulou no trampolim da piscina sendo 30kg acima do limite indicado e culpou o fabricante quando machucou.",
+    dica: "O limite estava escrito em três idiomas na placa na frente.",
+    gabarito: "absolvido",
+    motivo: "Negligência do próprio reclamante. O trampolim avisou em três idiomas."
+  },
+  {
+    reu: "Fátima do Formulário",
+    crime: "Preencheu formulário de avaliação de produto com estrela negativa em todos os campos. O sistema não aceita notas negativas.",
+    dica: "Ela escreveu no campo de observações: 'se eu pudesse dava -100'.",
+    gabarito: "absolvido",
+    motivo: "Expressão legítima de insatisfação, mesmo que hiperbólica."
+  },
+  {
+    reu: "Danilo do Carpool",
+    crime: "Pegou carona por 8 meses sem nunca oferecer combustível nem volante, mas sempre dava dica de como o colega devia dirigir.",
+    dica: "Ele tem habilitação vencida há 4 anos.",
+    gabarito: "culpado",
+    motivo: "Exploração de carona + instrução de pilotagem por motorista ilegal."
+  },
+  {
+    reu: "Salete da Impressora",
+    crime: "Imprimiu 1.400 páginas de apostila pessoal na impressora da empresa e culpou o estagiário.",
+    dica: "O estagiário entrou na empresa 3 dias antes. A impressão tem 6 meses.",
+    gabarito: "culpado",
+    motivo: "Desvio de recurso corporativo + calúnia temporal impossível."
+  },
+  {
+    reu: "Rinaldo do Esporte",
+    crime: "Se inscreveu em corrida de rua, pegou o kit, não foi correr e revendeu o kit por R$150.",
+    dica: "O kit custou R$40. Ele teve 275% de lucro.",
+    gabarito: "absolvido",
+    motivo: "Esperteza comercial. Kit comprado é bem pessoal. Absolvido."
+  },
+  {
+    reu: "Giselda Nutricionista",
+    crime: "Cobrou consulta de retorno sem fazer nada além de dizer 'continua assim' por 3 meses seguidos.",
+    dica: "O plano alimentar não foi atualizado em 14 meses.",
+    gabarito: "culpado",
+    motivo: "Cobrança por serviço não executado + negligência de acompanhamento."
+  },
+  {
+    reu: "Edmundo do App",
+    crime: "Criou app de meditação com notificação a cada 15 minutos dizendo 'hora de meditar'.",
+    dica: "O app manda notificação às 3h da manhã. Inclusive.",
+    gabarito: "culpado",
+    motivo: "Perturbação do sono sistêmica disfarçada de bem-estar."
+  },
+  {
+    reu: "Verônica do Open Office",
+    crime: "Colocou difusor de aromas de lavanda na mesa sem perguntar. Colega é alérgico. Colega ficou 3 dias de atestado.",
+    dica: "Verônica achou que lavanda 'cura tudo'.",
+    gabarito: "culpado",
+    motivo: "Introdução de substância irritante em ambiente coletivo sem consulta."
+  },
+  {
+    reu: "Humberto do Estoque",
+    crime: "Reorganizou o estoque inteiro segundo 'lógica própria' sem documentar. A empresa levou 3 semanas pra achar o produto mais vendido.",
+    dica: "A lógica era: 'coisas que eu gosto fico perto de mim'.",
+    gabarito: "culpado",
+    motivo: "Sabotagem logística com critério subjetivo e antidocumental."
+  },
+  {
+    reu: "Rosilene do Consórcio",
+    crime: "Vendeu cota de consórcio pra sogra afirmando que ela seria contemplada em até 3 meses. Eram 180 meses de prazo.",
+    dica: "Ela era vendedora. A sogra era idosa.",
+    gabarito: "culpado",
+    motivo: "Estelionato agravado por parentesco e vulnerabilidade da vítima."
+  },
+  {
+    reu: "Cacildo do Motoboy",
+    crime: "Entregou pizza fria porque ficou 40 minutos parado conversando com amigo no caminho. Avisou que 'o trânsito estava pesado'.",
+    dica: "Era domingo às 14h. Não havia trânsito registrado na cidade naquele horário.",
+    gabarito: "culpado",
+    motivo: "Falsa justificativa + pizza fria às 14h de domingo. Inaceitável."
+  },
+  {
+    reu: "Eliane da Planilha Mestra",
+    crime: "Deletou aba de fórmulas centrais da planilha compartilhada da equipe achando que era 'rascunho'.",
+    dica: "A planilha tinha 3 anos e alimentava o sistema de notas fiscais.",
+    gabarito: "culpado",
+    motivo: "Destruição de dado crítico por ação impulsiva não comunicada."
+  },
+  {
+    reu: "Jurandir da Portaria 2",
+    crime: "Deixou entrar fornecedor sem registro por 'ele parecia de confiança'. O fornecedor furtou impressora.",
+    dica: "Havia procedimento escrito de registro. Jurandir o conhecia.",
+    gabarito: "culpado",
+    motivo: "Negligência de procedimento + confiança baseada em impressão subjetiva."
+  },
+  {
+    reu: "Simone da Reunião",
+    crime: "Marcou reunião de 1 hora pra assunto que cabia em e-mail de 3 linhas. Toda semana. Há 2 anos.",
+    dica: "Ela diz que 'alinhamento presencial é fundamental'.",
+    gabarito: "culpado",
+    motivo: "Sequestro semanal de tempo coletivo. Reincidência de 104 semanas."
+  },
+  {
+    reu: "Alcides do Drone",
+    crime: "Voou drone residencial sobre condomínio vizinho filmando 'só o jardim'. A câmera gravou 3 banheiros com janela aberta.",
+    dica: "O vídeo foi ao Instagram com trilha sonora.",
+    gabarito: "culpado",
+    motivo: "Violação de privacidade + publicação do material. Duplo crime."
+  },
+  {
+    reu: "Marta da Panela de Pressão",
+    crime: "Preparou panela de pressão no almoço sem travar a válvula. Explodiu feijão no teto do apartamento alugado.",
+    dica: "Era o segundo episódio. O primeiro foi na panela do vizinho que ela havia emprestado.",
+    gabarito: "culpado",
+    motivo: "Negligência culinária reincidente + dano a bem alheio (teto e panela)."
+  },
+  {
+    reu: "Wanderley do Cupom",
+    crime: "Usou cupom de desconto de 70% em produto que estava em promoção de 60% arguindo que os descontos eram cumulativos.",
+    dica: "No regulamento havia 'não cumulativo' em negrito, caixa alta e sublinhado.",
+    gabarito: "absolvido",
+    motivo: "Tentativa legítima de maximizar desconto. Culpa da loja por aceitar no caixa."
+  },
+  {
+    reu: "Celestino do Churrasco 2",
+    crime: "Compareceu ao churrasco do vizinho sem ser convidado porque 'sentiu o cheiro e quis ajudar'.",
+    dica: "Ele ajudou comendo. Por 4 horas.",
+    gabarito: "culpado",
+    motivo: "Invasão de propriedade privada + participação gastronômica sem convite."
+  },
+  {
+    reu: "Glória do Perfume",
+    crime: "Borrifou perfume 11 vezes antes de entrar no elevador. O perfume durou 3 andares de subida.",
+    dica: "O elevador tem 4 andares. Tinha um asmático no 3°.",
+    gabarito: "culpado",
+    motivo: "Ataque olfativo a espaço fechado + risco à saúde de asmático comprovado."
+  },
+  {
+    reu: "Otoniel do Wi-Fi",
+    crime: "Usou a senha do wi-fi do vizinho por 2 anos e colocou senha no próprio roteador 'pra não ter concorrência'.",
+    dica: "O vizinho percebeu porque a velocidade dele caiu 40%. Otoniel baixava séries em 4K.",
+    gabarito: "culpado",
+    motivo: "Furto de sinal + hipocrisiar ao proteger o próprio roteador."
+  },
+  {
+    reu: "Déborah do Voo",
+    crime: "Recostou o assento do avião totalmente no voo de 8 horas sem perguntar ao passageiro de trás que era alto.",
+    dica: "O passageiro de trás tinha 1,98m. Não conseguiu usar o teclado do notebook por 8h.",
+    gabarito: "absolvido",
+    motivo: "Uso de funcionalidade do assento é direito do passageiro. Absolvida."
+  },
+  {
+    reu: "Celso do Pódio",
+    crime: "Subiu no pódio da maratona de corrida mesmo terminando em 4° lugar. 'Queria ver como era a vista dali'.",
+    dica: "Ele derrubou o troféu do 3° colocado enquanto subia.",
+    gabarito: "culpado",
+    motivo: "Invasão de espaço protocolar + dano a troféu alheio."
+  },
+  {
+    reu: "Tereza da Receita",
+    crime: "Postou receita de bolo 'da vovó' no blog culinário sem avisar que era receita roubada de livro publicado.",
+    dica: "O livro estava à venda na livraria ao lado de casa dela.",
+    gabarito: "culpado",
+    motivo: "Plágio gastronômico com agravante de proximidade geográfica da livraria."
+  },
+  {
+    reu: "Ivaldo da Festa de Empresa",
+    crime: "Bebeu demais na confraternização da firma, subiu na mesa e cantou a música tema da empresa concorrente.",
+    dica: "O CEO estava na mesa ao lado.",
+    gabarito: "culpado",
+    motivo: "Traição corporativa etílica com testemunha de alto escalão."
+  },
+  {
+    reu: "Suelene Fotógrafa",
+    crime: "Entregou fotos de casamento em preto e branco sem combinar com os noivos porque 'fica mais artístico'.",
+    dica: "A noiva usou vestido rosa que era toda a graça do look.",
+    gabarito: "culpado",
+    motivo: "Descumprimento contratual implícito + sabotagem da paleta cromática do vestido."
+  },
+  {
+    reu: "Amarildo do Podcast",
+    crime: "Lançou podcast sobre finanças pessoais com 80 episódios sem ter nenhuma qualificação financeira.",
+    dica: "Ele deve R$40.000 no cheque especial.",
+    gabarito: "culpado",
+    motivo: "Difusão de conhecimento sem qualificação + ironia financeira documentada."
+  },
+  {
+    reu: "Neusa da Lista de Transmissão",
+    crime: "Criou lista de transmissão com 200 contatos e manda mensagem de bom dia todo dia às 6h com versículo bíblico.",
+    dica: "A lista inclui o dentista, o encanador e o técnico de TV a cabo.",
+    gabarito: "culpado",
+    motivo: "Spam espiritual matinal não solicitado a profissionais de manutenção."
+  },
+  {
+    reu: "Romildo do RH 2",
+    crime: "Enviou e-mail de 'processo seletivo' com data de entrevista sem antes confirmar disponibilidade. A entrevista era no dia seguinte às 7h.",
+    dica: "O candidato morava a 3 horas de distância.",
+    gabarito: "culpado",
+    motivo: "Processo seletivo logisticamente agressivo + ausência de comunicação prévia."
+  },
+  {
+    reu: "Gustavo do Patinete",
+    crime: "Andou de patinete elétrico na ciclovia na contramão usando fone nos dois ouvidos e olhando o celular.",
+    dica: "Ele tem 3 multas de patinete. O patinete é alugado.",
+    gabarito: "culpado",
+    motivo: "Combinação recorde de infrações simultâneas. Medalha da imprudência."
+  },
+  {
+    reu: "Hilda da Horta Coletiva",
+    crime: "Colheu todos os tomates da horta comunitária do condomínio no dia da colheita coletiva marcada 'por eficiência'.",
+    dica: "Ela levou balde. Havia 12 famílias participando da horta.",
+    gabarito: "culpado",
+    motivo: "Apropriação de bem coletivo + premeditação evidenciada pelo balde."
+  },
+  {
+    reu: "Clovis do Jantar Romântico",
+    crime: "Levou a namorada num restaurante chique, pediu o mais caro do cardápio e dividiu a conta igual porque 'somos iguais'.",
+    dica: "Era o aniversário dela. Ele havia dito que 'ia pagar tudo'.",
+    gabarito: "culpado",
+    motivo: "Quebra de promessa + descumprimento do combinado no dia mais inapropriado."
+  },
+  {
+    reu: "Joaquim da Senha",
+    crime: "Trocou a senha do Netflix da família para uma senha de 34 caracteres e disse que 'não conseguia lembrar' quando perguntado.",
+    dica: "Ele anotou a senha no bloco de notas do celular.",
+    gabarito: "culpado",
+    motivo: "Sequestro digital familiar + falsa amnésia comprovada por bloco de notas."
+  },
+  {
+    reu: "Margarida do Tinder",
+    crime: "Criou perfil no Tinder usando foto da irmã sem avisar. A irmã começou a receber olás de conhecidos.",
+    dica: "A irmã não sabia até receber 'oi gostosa' do chefe do trabalho.",
+    gabarito: "culpado",
+    motivo: "Uso de imagem alheia sem consentimento + exposição profissional da vítima."
+  },
+  {
+    reu: "Benedito do Meio Ambiente",
+    crime: "Jogou óleo de fritura no ralo da pia por 12 anos porque 'sempre fiz assim e nunca entupiu'.",
+    dica: "Entupiu. Uma vez. Mas ele culpou a construtora.",
+    gabarito: "culpado",
+    motivo: "Dano ambiental crônico + negação do crime com culpabilização de terceiro."
+  },
+  {
+    reu: "Aparecida do Paredão",
+    crime: "Votou 312 vezes no mesmo candidato do BBB usando chips diferentes de CPFs de parentes sem autorização.",
+    dica: "Ela usou CPF do pai, que havia falecido em 2021.",
+    gabarito: "culpado",
+    motivo: "Fraude eleitoral televisiva + uso de CPF de pessoa falecida."
+  },
+  {
+    reu: "Ezequiel do Notebook",
+    crime: "Levou notebook do trabalho pra casa 'pra trabalhar no final de semana' há 14 meses. Não trabalhou nenhum fim de semana.",
+    dica: "O notebook tem 47 episódios de série baixados e 0 documentos de trabalho.",
+    gabarito: "culpado",
+    motivo: "Desvio de bem corporativo + evidência forense de 47 episódios."
+  },
+  {
+    reu: "Soraia do Bolo de Aniversário",
+    crime: "Comeu a fatia reservada do bolo de aniversário da colega que estava na geladeira com nome escrito no plástico.",
+    dica: "O nome era Soraia. Era o bolo dela mesma. Ela esqueceu.",
+    gabarito: "absolvido",
+    motivo: "Não há crime. A vítima e a ré são a mesma pessoa. Caso encerrado."
+  },
+];
+
+let ordem = [];
+let idx = 0;
+let score = 0;
+let respondido = false;
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function iniciar() {
+  ordem = shuffle([...Array(casos.length).keys()]);
+  idx = 0;
+  score = 0;
+  respondido = false;
+  document.getElementById('score-val').textContent = '0';
+  document.getElementById('game-over').style.display = 'none';
+  document.getElementById('main-area').style.display = 'block';
+  carregarCaso();
+}
+
+function carregarCaso() {
+  const c = casos[ordem[idx]];
+  respondido = false;
+  document.getElementById('progress').textContent = `Caso ${idx + 1} de ${casos.length}`;
+  document.getElementById('case-num').textContent = `Caso #${String(idx + 1).padStart(3, '0')}`;
+  document.getElementById('reu-name').textContent = c.reu;
+  document.getElementById('crime-text').textContent = c.crime;
+  document.getElementById('dica').textContent = `Evidência: ${c.dica}`;
+  document.getElementById('feedback').style.display = 'none';
+  document.getElementById('next-btn').style.display = 'none';
+  document.getElementById('verdict-row').style.display = 'flex';
+  document.getElementById('btn-absolvido').disabled = false;
+  document.getElementById('btn-culpado').disabled = false;
+}
+
+function julgar(veredicto) {
+  if (respondido) return;
+  respondido = true;
+  const c = casos[ordem[idx]];
+  const fb = document.getElementById('feedback');
+  const sv = document.getElementById('score-val');
+  document.getElementById('btn-absolvido').disabled = true;
+  document.getElementById('btn-culpado').disabled = true;
+
+  if (veredicto === c.gabarito) {
+    score += 20;
+    fb.className = 'acerto';
+    fb.textContent = `Acertou! +20 pts — ${c.motivo}`;
+  } else {
+    score -= 40;
+    fb.className = 'erro';
+    fb.textContent = `Errou! -40 pts — ${c.motivo}`;
+  }
+
+  sv.textContent = score;
+  sv.classList.remove('score-anim');
+  void sv.offsetWidth;
+  sv.classList.add('score-anim');
+  fb.style.display = 'block';
+
+  if (idx < casos.length - 1) {
+    document.getElementById('next-btn').style.display = 'block';
+  } else {
+    setTimeout(mostrarFim, 1200);
+  }
+}
+
+function proximoCaso() {
+  idx++;
+  carregarCaso();
+}
+
+function mostrarFim() {
+  document.getElementById('main-area').style.display = 'none';
+  const go = document.getElementById('game-over');
+  go.style.display = 'block';
+  const total = casos.length * 20;
+  let titulo, msg;
+  if (score >= 200) { titulo = "Ministro do STF desbloqueado"; msg = "Você julgou com maestria. Toga dourada merecida."; }
+  else if (score >= 100) { titulo = "Juiz de comarca competente"; msg = "Boa atuação. O tribunal aprova (mais ou menos)."; }
+  else if (score >= 0) { titulo = "Estagiário de direito no 1° dia"; msg = "Tecnicamente não foi demitido. Parabéns, acho."; }
+  else { titulo = "Suspenso por incompetência"; msg = "O réu principal aqui é você, seu honra."; }
+  document.getElementById('go-titulo').textContent = titulo;
+  document.getElementById('go-score').textContent = `Pontuação final: ${score} pts de ${total} possíveis.`;
+}
+
+iniciar();
+</script>
